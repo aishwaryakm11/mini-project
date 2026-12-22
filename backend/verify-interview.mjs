@@ -39,19 +39,20 @@ assert.equal(effective.communication_level,4);
 const {overall_readiness:r,current_scores:[c]}=studentScores(effective,targets);
 assert.equal(r.skills.find(s=>s.name==='Communication').score,80);
 assert.equal(c.skills.find(s=>s.name==='Communication').score,80);
-assert.equal(r.areas.find(a=>a.name==='Projects').points,2.5);
-assert.equal(r.areas.find(a=>a.name==='Internships').points,5);
-assert.equal(r.areas.find(a=>a.name==='Communication').points,6);
+assert.equal(r.areas.find(a=>a.name==='Projects').max,7.5);
+assert.equal(r.areas.find(a=>a.name==='Internships').points,7.5);
+assert.equal(r.areas.find(a=>a.name==='Communication').points,16);
 assert.equal(studentScores({...effective,academics:{cgpa:9,tenth_marks:90,twelfth_marks:90,backlog_count:0}},targets).overall_readiness.score,r.score);
 const withBoth=studentScores({...profile,aptitude_score:100,communication_level:5},targets);
 const neither=studentScores(profile,targets);
 for(const pick of [s=>s.overall_readiness,s=>s.current_scores[0]]){
   const full=pick(withBoth),empty=pick(neither);
-  assert.equal(Math.round((full.score-empty.score)*10),150);
+  const overall=full===withBoth.overall_readiness;
+  assert.equal(Math.round((full.score-empty.score)*10),overall?300:150);
   for(const name of ['Communication','Quantitative Aptitude']){
-    assert.equal(full.areas.find(a=>a.name===name).points,7.5);
+    assert.equal(full.areas.find(a=>a.name===name).points,overall?(name==='Communication'?20:10):7.5);
   }
-  assert.equal(full.areas.find(a=>a.name==='Projects').max,5);
-  assert.equal(full.areas.find(a=>a.name==='Internships').max,5);
+  assert.equal(full.areas.find(a=>a.name==='Projects').max,overall?7.5:5);
+  assert.equal(full.areas.find(a=>a.name==='Internships').max,overall?7.5:5);
 }
 console.log('Passed interview validation, simulated provider/storage, real DNN inputs, revised weights and academic independence');

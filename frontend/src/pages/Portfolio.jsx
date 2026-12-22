@@ -23,7 +23,22 @@ async function all(path) {
     if (data.length < 100 || rows.length >= meta.total) return rows;
   }
 }
-export default function Portfolio({practice,onSaved,onListed,startQuiz,overrides=[]}) {
+function ManualScore({skill,value,onChange}){
+  const [editing,toggle]=useState(false);
+  return <>
+    <button className="secondary" type="button" aria-expanded={editing} aria-label={'Manual '+skill}
+      onClick={()=>toggle(!editing)}>Manual entry{value!=null?' · '+value+'/100':''}</button>
+    {editing&&<>
+      <label>Manual score out of 100
+      <input type="number" min="0" max="100" step="1" placeholder="0-100" value={value??''}
+        onChange={e=>onChange(e.target.value===''?null:Number(e.target.value))}/>
+      </label>
+      <button type="submit" disabled={value==null}>Save manual score</button>
+    </>}
+  </>;
+}
+
+export default function Portfolio({practice,onSaved,onListed,startQuiz,startManual,overrides=[]}) {
   const navigate=useNavigate();
   const owner=useStudentId();
   const nameOf=row=>row.skill_id==='custom'?row.name?.trim():skills.find(s=>s.id===row.skill_id)?.name;
@@ -78,6 +93,7 @@ export default function Portfolio({practice,onSaved,onListed,startQuiz,overrides
     e.preventDefault();
     const view=e.nativeEvent.submitter?.value==='view';
     const quizIndex=e.nativeEvent.submitter?.dataset?.quiz;
+    const manualIndex=e.nativeEvent.submitter?.dataset?.manual;
     if(!dirty){if(view)navigate('/overall-readiness');else setStatus('Profile saved.');return;}
     const names=draft.skills.map(nameOf);
     const canonical=n=>n?.toLowerCase().replace(/\s+/g,' ').replace(/^communication skills$/,'communication');
@@ -107,6 +123,7 @@ export default function Portfolio({practice,onSaved,onListed,startQuiz,overrides
       }
       accept(data,true);onSaved();
       if(quizIndex!==undefined)startQuiz(names[quizIndex],draft.skills[quizIndex].level);
+      if(manualIndex!==undefined)startManual(names[manualIndex]);
       if(view)navigate('/overall-readiness');
     },'Profile saved.');
   }
@@ -117,16 +134,21 @@ export default function Portfolio({practice,onSaved,onListed,startQuiz,overrides
       <form id="portfolio-form" onSubmit={submit}>
         <button type="submit" hidden disabled={busy}>Save changes</button>
         {Object.entries(sections).map(([group,template])=><fieldset className={group==='skills'?'skill-cards':undefined} key={group} disabled={busy}><legend>{group[0].toUpperCase()+group.slice(1)}</legend>
-          {draft[group].map((row,index)=><div className="entry" key={index}>{Object.keys(template).filter(key=>key!=='manual_score'||(numeric&&!/^communication( skills)?$/i.test(nameOf(row))&&row.skill_id&&row.skill_id!=='custom'&&!overrides.includes(nameOf(row)))).map(key=><label key={key}>{label(key)} {
-            key==='manual_score' ? <input type="number" min="0" max="100" step="1" placeholder="Optional, 0-100" value={row[key]??''}
-              onChange={e=>changeRow(group,index,key,e.target.value===''?null:Number(e.target.value))}/> :
+          {draft[group].map((row,index)=><div className="entry" key={index}>{Object.keys(template).filter(key=>key!=='manual_score').map(key=><label key={key}>{label(key)} {
             key==='skill_id' ? <select required value={row[key]} onChange={e=>changeRow(group,index,key,e.target.value)}><option value="">Choose skill</option>{skills.map(s=><option key={s.id} value={s.id} disabled={draft.skills.some((item,i)=>i!==index&&item.skill_id===s.id)}>{s.name}</option>)}<option value="custom">Others</option></select> :
             choices[key] ? <select value={row[key]} onChange={e=>changeRow(group,index,key,e.target.value)}>{choices[key].map(v=><option key={v}>{v}</option>)}</select> :
             <input required={['title','company_name','role_title','duration_months'].includes(key)} min={key==='duration_months'?1:undefined} type={key==='achieved_on'?'date':key==='duration_months'?'number':'text'} value={Array.isArray(row[key])?row[key].join(','):row[key]??''}
             onChange={e=>changeRow(group,index,key,key==='duration_months'?Number(e.target.value):key==='tech_stack'?e.target.value.split(','):e.target.value||null)}/>}</label>)}
             {group==='skills'&&row.skill_id&&<>
               {row.skill_id==='custom'&&<label>Skill name<input required maxLength={80} value={row.name??''} placeholder="Type your skill" onChange={e=>changeRow(group,index,'name',e.target.value)}/></label>}
-              {savedSkills.some(s=>nameOf(s)===nameOf(row)&&s.level===row.level)?practice(nameOf(row),row.level,numeric&&row.skill_id!=='custom'):<button type="submit" data-quiz={index} disabled={!nameOf(row)}>Save &amp; Take Assessment</button>}
+              {nameOf(row)&&numeric&&row.skill_id!=='custom'&&!/^communication( skills)?$/i.test(nameOf(row))&&!overrides.includes(nameOf(row))&&
+                <ManualScore key={row.skill_id} skill={nameOf(row)} value={row.manual_score}
+                  onChange={value=>changeRow(group,index,'manual_score',value)}/>}
+              {savedSkills.some(s=>nameOf(s)===nameOf(row)&&s.level===row.level&&s.manual_score===row.manual_score)?practice(nameOf(row),row.level,numeric&&row.skill_id!=='custom'):<>
+                {(!numeric||row.skill_id==='custom')&&!/^communication( skills)?$/i.test(nameOf(row))&&!overrides.includes(nameOf(row))&&
+                  <button className="secondary" type="submit" data-manual={index} disabled={!nameOf(row)} aria-label={'Manual '+nameOf(row)}>Manual entry</button>}
+                <button type="submit" data-quiz={index} disabled={!nameOf(row)} aria-label={'Start '+nameOf(row)}>Take Assessment</button>
+              </>}
             </>}
             <button className="secondary" type="button" onClick={()=>edit(group,draft[group].filter((_,i)=>i!==index))}>Remove entry</button></div>)}
           <button type="button" onClick={()=>edit(group,[...draft[group],{...template, ...(group==='projects'?{project_url:null}:{}), ...(group==='achievements'?{achieved_on:null}:{})}])}>Add {group==='internships'?'internship':group.slice(0,-1)}</button>

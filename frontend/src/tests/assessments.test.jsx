@@ -34,6 +34,23 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();vi.clearAllMocks();});
 
+it('offers both actions on a new skill and can start a quiz without a manual score',async()=>{
+  api.get.mockImplementation(async path=>({data:path==='/profile/me'
+    ?{numeric_scores:true,skills:[],projects:[],internships:[],achievements:[]}
+    :path==='/skills'?[{id:'java',name:'Java'}]:[],meta:{total:1}}));
+  api.put=vi.fn(async (_,data)=>({data}));
+  mount();await screen.findByText('Add skill');click('Add skill');
+  fireEvent.change(screen.getByLabelText('Skill'),{target:{value:'java'}});
+  expect(screen.getByText('Manual entry')).toBeEnabled();
+  fireEvent.click(screen.getByText('Take Assessment'));
+  await screen.findByText('Submit quiz');
+  expect(api.put.mock.calls[0][1].skills[0]).toMatchObject({skill_id:'java',manual_score:null});
+  expect(screen.getAllByRole('radio')).toHaveLength(40);
+  vi.spyOn(window,'confirm').mockReturnValue(true);
+  click('Cancel');
+  expect(results('student-one')).toEqual([]);
+});
+
 it('uses one latest completed attempt per account, including zero',async()=>{
   mount();
   await screen.findByText('Add skill');click('Manual Java');

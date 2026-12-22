@@ -29,7 +29,12 @@ function priorities(report){
   const first=targets[0];
   const second=report.company?targets[1]:targets.slice(1).find(s=>s.score!=null&&s.score<50)??targets[1];
   const areas=report.areas||[];
-  const needs=name=>areas.some(a=>a.name===name&&a.points<a.max);
+  const needs=name=>{
+    if(['Certificates','Achievements'].includes(name)&&areas.some(a=>a.name==='Achievements and certificates')){
+      return (report.entries?.[name.toLowerCase()]??0)<3;
+    }
+    return areas.some(a=>a.name===name&&a.points<a.max);
+  };
   function drill(item){
     return item?(drills[item.name]||'Practise three interview questions on '+item.name+'. Explain one answer with a concrete example.') :
       'Choose a target role and solve two unfamiliar interview questions under a 30-minute limit.';

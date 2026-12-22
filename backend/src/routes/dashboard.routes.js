@@ -66,7 +66,7 @@ router.post('/assessments/remove',...student,validate({body:removal}),async(req,
  return sendSuccess(res,await store.record(req.user.student_id,id,'removed',{skill}));
 });
 const quiz=assessments(generator(env));
-const start=z.object({mandatory:z.boolean().optional(),skill:z.string().trim().min(1).max(80),level:z.enum(['beginner','intermediate','advanced'])}).strict();
+const start=z.object({mandatory:z.boolean().optional(),skill:z.string().trim().min(1).max(80),level:z.enum(['beginner','intermediate','advanced','mixed']).optional()}).strict();
 const submit=z.object({id:z.string().uuid(),answers:z.array(z.number().int().min(-1).max(3)).refine(a=>[10,30].includes(a.length))}).strict();
 router.post('/assessments/start',authenticate,authorize('student'),validate({body:start}),
   async(req,res)=>sendSuccess(res,await quiz.start(req.user.student_id,req.validated.body)));

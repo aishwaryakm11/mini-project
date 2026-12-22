@@ -21,21 +21,41 @@ export function createScorer(models,version){
       profile.communication_level==null?null:round(profile.communication_level*20)];
   }
   const separate=['Quantitative Aptitude','Communication'];
-  // Exact single-reference SHAP. Enumerate the 256 coalitions of the eight
-  // areas, reusing network outputs for the four combinations of add-ons.
-  function explain(points,maxima,extra,network){
-    const inputs=[...points,...extra],names=[...titles,...separate];
-    const half=[...maxima,7.5,7.5].map(v=>v/2);
-    const n=inputs.length,size=1<<n;
+  // Isolate each block's response on the trained input scale. Holding other
+  // inputs at their midpoint prevents interaction terms from changing the caps.
+  function response(indices){
+    const scale=[55,15,5,5,3,2];
+    const evaluate=ratio=>infer('overall',scale.map((max,i)=>max*(indices.includes(i)?ratio:0.5)));
+    const low=evaluate(0),range=evaluate(1)-low;
+    if(!(range>0))throw Error('Invalid overall model response');
+    return ratio=>Math.max(0,Math.min(1,(evaluate(ratio)-low)/range));
+  }
+  const identity=v=>v;
+  const policy=[
+    ['Skills',50,response([0,1])],
+    ['Communication',20,identity],
+    ['Quantitative Aptitude',10,identity],
+    ['Projects',7.5,response([2])],
+    ['Internships',7.5,response([3])],
+    ['Achievements and certificates',5,response([4,5])]
+  ];
+  function overallReport(ratios){
+    const points=policy.map(([,max,curve],i)=>max*curve(ratios[i]));
+    const areas=policy.map(([name,max],i)=>({name,max,points:round(points[i])}));
+    const shap=explain(points);
+    return {areas,score:round(points.reduce((a,b)=>a+b,0)),shap,model_version:version+'-overall-p3'};
+  }
+  // Exact single-reference SHAP for all 64 coalitions, including final rounding.
+  function explain(points){
+    const names=policy.map(([name])=>name);
+    const half=policy.map(([,max,curve])=>max*curve(0.5));
+    const n=points.length,size=1<<n;
     const weights=[1/n];
     for(let k=1;k<n;k++)weights.push(weights[k-1]*k/(n-k));
-    const base=[],count=new Uint8Array(size),scores=[];
+    const count=new Uint8Array(size),scores=[];
     for(let mask=0;mask<size;mask++){
-      const values=inputs.map((v,i)=>mask&(1<<i)?v:half[i]);
-      const subset=mask&63;
-      if(mask<64)base.push(network(values.slice(0,6)));
       if(mask)count[mask]=count[mask&(mask-1)]+1;
-      scores.push(round(base[subset]+values[6]+values[7]));
+      scores.push(round(points.reduce((sum,v,i)=>sum+((mask&(1<<i))?v:half[i]),0)));
     }
     const effects=names.map((name,i)=>{
       let value=0;
@@ -43,10 +63,11 @@ export function createScorer(models,version){
         if(!(mask&(1<<i)))value+=weights[count[mask]]*(scores[mask|(1<<i)]-scores[mask]);
       }
       return {name,value};
-    }).filter((_,i)=>half[i]>0);
+    });
     return {baseline:scores[0],effects};
   }
-  function report(scope,ratios,maxima,profile) {
+  function companyReport(ratios,maxima,profile) {
+    const scope='company';
     const points = ratios.map((v,i)=>v*maxima[i]);
     const zero = infer(scope,points.map(()=>0));
     const full = infer(scope,maxima);
@@ -58,25 +79,22 @@ export function createScorer(models,version){
     const areas = titles.map((name,i)=>({name,points:round(points[i]),max:round(maxima[i])})).filter(a=>a.max>0);
     separate.forEach((name,i)=>areas.push({name,max:7.5,points:round(extra[i])}));
     const result={score,areas,model_version:version};
-    if(scope==='overall')result.shap=explain(points,maxima,extra,network);
     return result;
   }
 
+  const isTechnical=t=>!/^(communication( skills)?|(quantitative )?aptitude)$/.test(clean(t.skill?.name));
   function groups(profile,company,collect){
     const held = new Map(profile.skills.map(s=>[s.skill_id,s.assessed_score ?? s.manual_score ?? levels[s.level] ?? 0]));
     const required=[],preferred=[],entries=[];
     const seen=new Set();
     for(const t of company.target_skills){
-      if(seen.has(t.skill_id) || /^(communication( skills)?|(quantitative )?aptitude)$/.test(clean(t.skill?.name))) continue;
+      if(seen.has(t.skill_id) || !isTechnical(t)) continue;
       seen.add(t.skill_id);
-      entries.push({name:t.skill?.name||t.skill_id,score:held.get(t.skill_id)??null,index:t.importance==='required'?0:1});
+      entries.push({name:t.skill?.name||t.skill_id,score:held.get(t.skill_id)??null});
       (t.importance==='required'?required:preferred).push((held.get(t.skill_id)??0)/100);
     }
     const weights=[required.length?55:0,preferred.length?15:0];
-    if(collect){
-      const maxima=distribute({weights},70);
-      for(const entry of entries) collect(entry,maxima[entry.index]/(entry.index?preferred:required).length);
-    }
+    if(collect)for(const entry of entries)collect(entry,policy[0][1]/entries.length);
     return {ratios:[required.length?mean(required):0,preferred.length?mean(preferred):0],weights};
   }
   function distribute({weights},total){
@@ -130,7 +148,7 @@ export function createScorer(models,version){
     const evidence=[];
     const counts=experience(profile,company,evidence);
     const ratios=[...skills.ratios,...progress(counts,caps)];
-    return {...report('company',ratios,[...skillMax,...maxima],profile),counts,ratios,evidence:evidence.map((entry,i)=>({...entry,name:titles[i+2],target:caps[i]}))};
+    return {...companyReport(ratios,[...skillMax,...maxima],profile),counts,ratios,evidence:evidence.map((entry,i)=>({...entry,name:titles[i+2],target:caps[i]}))};
   }
 
   function eligibility(a,r){
@@ -151,24 +169,27 @@ export function createScorer(models,version){
     const backlogs=profile.academics?.backlog_count;
     const academicStatus=backlogs==null?'Backlog status unavailable':backlogs?'Active backlog · not eligible for overall clearance':'No active backlogs';
     if(missing.length) return {missing,academicStatus};
-    // Share each role's available skill points equally within its requirement group.
+    // Each role counts equally. Within a role all technical skills count equally.
+    const technical=active.filter(c=>c.target_skills.some(isTechnical));
+    if(!technical.length)return {missing:['an active company with technical skills'],academicStatus};
     const details=new Map();
     function collect({name,score},weight){
       const item=details.get(name)??{name,score,roles:0,weight:0};
       item.roles++;
-      item.weight+=weight/active.length;
+      item.weight+=weight/technical.length;
       details.set(name,item);
     }
-    const all=active.map(c=>groups(profile,c,collect));
-    foundation(profile).forEach((score,i)=>details.set(separate[i],{name:separate[i],score,roles:active.length,weight:7.5}));
+    technical.forEach(c=>groups(profile,c,collect));
+    const skillRatio=[...details.values()].reduce((sum,s)=>sum+s.weight*(s.score??0),0)/(100*policy[0][1]);
+    const [aptitude,communication]=foundation(profile);
+    [aptitude,communication].forEach((score,i)=>details.set(separate[i],{name:separate[i],score,roles:active.length,weight:policy[2-i][1]}));
     const skills=[...details.values()].map(({weight,...item})=>({...item,
       points:round(weight*(item.score??0)/100),maxPoints:round(weight),
       remaining:round(weight*(1-(item.score??0)/100))
     })).sort((a,b)=>b.remaining-a.remaining||b.roles-a.roles||a.name.localeCompare(b.name));
-    const maxima=all.map(g=>distribute(g,70));
-    const avg=[0,1].map(i=>mean(maxima.map(m=>m[i])));
-    const values=avg.map((max,i)=>max?mean(all.map((g,j)=>g.ratios[i]*maxima[j][i]))/max:0);
-    const result=report('overall',[...values,...progress(experience(profile),[2,1,3,3])],[...avg,5,5,3,2],profile);
+    const [projects,internships,certificates,achievements]=progress(experience(profile),[2,1,3,3]);
+    const result=overallReport([skillRatio,(communication??0)/100,(aptitude??0)/100,
+      projects,internships,(certificates+achievements)/2]);
     const gap=result.areas.reduce((a,b)=>a.max-a.points>b.max-b.points?a:b);
     return {...result,skills,missing,academicStatus,companyCount:active.length,
       confirmEmpty:['skills','projects'].filter(key=>!profile[key].length),

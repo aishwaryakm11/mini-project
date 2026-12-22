@@ -3,7 +3,7 @@ import {drafts} from '../services/draftStore.js';
 import {useEffect,useState,useRef} from 'react';
 import BackLink from '../components/BackLink.jsx';
 import {useStudentId} from '../hooks/useAuth.jsx';
-import {results,update} from '../services/practice.js';
+import {results,update,proficiency,levelLabel} from '../services/practice.js';
 import Coding from './Coding.jsx';
 import api from '../services/apiClient.js';
 import {connected} from '../services/workspace.js';
@@ -84,7 +84,8 @@ function Practice({owner}){
     return saved.until+grace>Date.now()?saved:null;
   }),[feedback,show]=useState(null),[error,fail]=useState('');
   const [busy,setBusy]=useState(false),[revision,refresh]=useState(0);
-  async function start(skill,level,mandatory=false){
+  async function start(skill){
+    let mandatory=false;
     if(/^communication( skills)?$/i.test(skill)){
       select({skill:'Communication',voice:true});
       return;
@@ -92,29 +93,32 @@ function Practice({owner}){
     if(/^(quantitative )?aptitude$/i.test(skill)){
       mandatory=true;skill='Quantitative Aptitude';
     }
-    setBusy(true);select({skill,level,pending:true});
+    setBusy(true);select({skill,pending:true});
     try{
-      const {data}=await api.post('/assessments/start',{skill,level,...(mandatory===true?{mandatory:true}:{})});
+      const {data}=await api.post('/assessments/start',{skill,...(mandatory?{mandatory:true}:{})});
       if(mandatory&&(!Number.isFinite(data.deadline)||data.questions.length!==30))
         throw Error('Restart the backend to enable timed aptitude and answer review.');
-      const next={skill,level,quiz:data,until:data.deadline??Date.now()+30*60000};
+      const next={skill,quiz:data,until:data.deadline??Date.now()+30*60000};
       if(!heading.current)return;
       drafts.set(draftKey,next);
       if(mandatory)navigate(location.pathname,{state:{quiz:data.id}});
       select(next);
     }catch(e){select(null);fail(e.status===404?'The running server needs an update before quizzes are available. Your previous score is unchanged.':e.message);}finally{setBusy(false);}
   }
+  function startManual(skill,score){
+    select({skill,manual:true,score});
+  }
   function controls(skill,level,hasSavedInput){
     if(!skill)return null;
     const canonical=/^communication( skills)?$/i.test(skill)?'Communication':/^aptitude$/i.test(skill)?'Quantitative Aptitude':skill;
     const row=rows.find(r=>r.skill===canonical&&r.source!=='Self-declared');
     return <div className="skill-actions">
-      <span>Self-declared &middot; {level}</span>
-      {row&&<span>{display(row)} &middot; {row.source==='Quiz'&&row.level?'Assessed ('+row.level+')':row.source==='Gemini'?'Interview':row.source}</span>}
-      <button type="button" aria-label={'Start '+skill} onClick={()=>start(skill,level,skill==='Quantitative Aptitude'&&row?.level==='aptitude')}>{row?.source==='Quiz'?'Retake Assessment':'Take Assessment'}</button>
+      {row?<span>{display(row)} &middot; {levelLabel(proficiency(row.score))} &middot; {row.source==='Quiz'?'Assessed':row.source==='Gemini'?'Interview':row.source}</span>:
+        level&&<span>Self-declared &middot; {levelLabel(level)}</span>}
+      <button type="button" aria-label={'Start '+skill} onClick={()=>start(skill)}>{row?.source==='Quiz'?'Retake Assessment':'Take Assessment'}</button>
       {/^(problem solving|coding|javascript)$/i.test(skill)&&<button type="button" onClick={()=>select({skill,coding:true})}>Coding practice</button>}
 
-      {!/^communication( skills)?$/i.test(skill)&&((!hasSavedInput&&!row)||row?.source==='Manual')&&<button type="button" className="secondary" aria-label={'Manual '+skill} onClick={()=>select({skill,manual:true,score:row?.score})}>Manual entry</button>}
+      {!/^communication( skills)?$/i.test(skill)&&((!hasSavedInput&&!row)||row?.source==='Manual')&&<button type="button" className="secondary" aria-label={'Manual '+skill} onClick={()=>startManual(skill,row?.score)}>Manual entry</button>}
       {row&&<button type="button" className="secondary" aria-label={'Remove '+skill} onClick={()=>save(canonical,null)}>Remove score</button>}
     </div>;
   }
@@ -146,7 +150,7 @@ function Practice({owner}){
       fail(e.name==='Error'?e.message:'Enable browser storage to save your score.');}
   }
   async function finish(score,source,missed,archived,review){
-    save(task.skill,{score,source,archived,...(task.quiz?{level:task.quiz.questions.length===30?'aptitude':task.quiz.source==='Gemini'?task.level:'mixed'}:{})},missed,review);
+    save(task.skill,{score,source,archived,...(task.quiz?{level:task.quiz.questions.length===30?'aptitude':'mixed'}:{})},missed,review);
   }
   function leave(){
     if(busy)return;
@@ -189,13 +193,13 @@ function Practice({owner}){
     {!task&&<div className="practice-grid required-tests">
       <article className="panel"><small>Required &middot; 3 levels</small><h2>Aptitude Assessment</h2>
         <p>{aptitude?'Completed / '+display(aptitude):'Pending / 30 questions'}</p>
-        <button disabled={busy} onClick={()=>start('Quantitative Aptitude','intermediate',true)}>{aptitude?'Retake aptitude':'Start aptitude'}</button></article>
+        <button disabled={busy} onClick={()=>start('Quantitative Aptitude')}>{aptitude?'Retake aptitude':'Start aptitude'}</button></article>
       <article className="panel"><small>Required &middot; 3 responses</small><h2>Communication Skills</h2>
         <p>{voice?'Completed / '+display(voice):'Pending / Voice interview'}</p>
         <button disabled={busy} onClick={()=>select({skill:'Communication',voice:true,required:true})}>{voice?'Retake interview':'Start interview'}</button></article>
     </div>}
     {error&&<p role="alert">{error}</p>}
-    {task?<article className="panel"><h2>{task.skill}{task.level?' - '+task.level:''}</h2>
+    {task?<article className="panel"><h2>{task.skill}</h2>
       {task.pending?<p role="status">Preparing questions...</p>:task.manual?<form onSubmit={e=>{e.preventDefault();finish(Number(e.currentTarget.elements.points.value),'Manual');}}>
         <label>Manual score out of 100<input name="points" type="number" min="0" max="100" required defaultValue={task.score}/></label>
         <button>Save manual score</button>
@@ -204,6 +208,8 @@ function Practice({owner}){
       <button className="secondary" disabled={busy} onClick={leave}>Cancel</button>
     </article>:<>
       {feedback&&<div className="panel"><strong role="status">{feedback.skill} {feedback.result?display(feedback.result):'score removed'}</strong>
+        {['Quiz','Manual'].includes(feedback.result?.source)&&feedback.result.level!=='aptitude'&&
+          <p>Proficiency: <b>{levelLabel(proficiency(feedback.result.score))}</b></p>}
         {feedback.result?.archived===false&&<p role="alert">Account backup failed. Keep this browser copy.</p>}
         {feedback.result?.archived===true&&<p>Attempt saved in Saved Reports.</p>}
         {feedback.result?.answers?.map(a=><div key={a.question}><h3>Question {a.question} · {a.score}/100</h3><p>Strength · {a.strength}</p><p>Next step · {a.improve}</p></div>)}
@@ -221,7 +227,7 @@ function Practice({owner}){
       {unlisted.length>0&&<details><summary>Other saved browser scores ({unlisted.length})</summary>
         {unlisted.map(row=><p key={row.skill}>{row.skill} {display(row)} <button className="secondary" onClick={()=>save(row.skill,null)}>Remove score</button></p>)}
       </details>}
-      <Portfolio overrides={rows.filter(r=>r.source!=='Self-declared').map(r=>r.skill)} startQuiz={start} onListed={setListed} practice={controls} onSaved={()=>{setRows(results(owner));show(null);refresh(n=>n+1);}}/>
+      <Portfolio feedback={feedback} overrides={rows.filter(r=>r.source!=='Self-declared').map(r=>r.skill)} startManual={startManual} startQuiz={start} onListed={setListed} practice={controls} onSaved={()=>{setRows(results(owner));show(null);refresh(n=>n+1);}}/>
     </div>
 
   </section>;

@@ -174,7 +174,7 @@ export function createQuiz(skill){
   return bank[quizzes[index]].map(([prompt,answer,b,c,why],i)=>{
     const options=[answer,b,c,fourth[index].split('|')[i]];
     shuffle(options);
-    return {prompt,answer,options,why,level:i<3?'Easy':i<(index===0?8:6)?'Medium':'Difficult',marks:1};
+    return {prompt,answer,options,why,level:i<3?'Easy':i<7?'Medium':'Difficult',marks:1};
   });
 }
 export function grade(items,answers){

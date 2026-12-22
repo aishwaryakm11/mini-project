@@ -2,7 +2,7 @@ import MyTargets from './MyTargets.jsx';
 import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
 import api from '../services/apiClient.js';
-import {results,readiness} from '../services/practice.js';
+import {results,readiness,studentCompletion} from '../services/practice.js';
 import {useAuth,useStudentId} from '../hooks/useAuth.jsx';
 import {useDrives} from '../hooks/useDrives.js';
 import {useCompanyCatalog} from '../hooks/useCompanyCatalog.js';
@@ -20,7 +20,7 @@ export function StudentDashboard(){
     const request=readiness(owner,rows,true);
     request.then(({data})=>{
       if(!active)return;
-      set({...data,practice:rows.length>0});
+      set({...data,profile_completion:studentCompletion(owner,data.profile_completion),practice:rows.length>0});
       // Warm common destinations once the overview is usable. The session cache
       // shares these reads with navigation, including requests still in flight.
       if(owner&&!navigator.connection?.saveData){

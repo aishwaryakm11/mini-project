@@ -32,7 +32,7 @@ async function check(){
   mount(<ProfilePage/>);
   await screen.findByText('Demo Student');
   screen.getByText('12th Marks');
-  screen.getByText('Profile completion 100%');
+  screen.getByText('Profile completion 50%');
   assert.equal(screen.queryByText('Communication level'),null);
   assert.equal(screen.queryByText('Add skill'),null);
   fireEvent.change(screen.getByLabelText('Contact number'),{target:{value:'9876543210'}});

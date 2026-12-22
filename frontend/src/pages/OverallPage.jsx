@@ -40,16 +40,16 @@ export function AssessmentStatus({rows}){
   return missing.length?<p role="status">Provisional score. Complete the required {missing.join(' and ')} assessment{missing.length===2?'s':''} in Skills &amp; Assessments.</p>:null;
 }
 
-function Explanation({shap,score}){
+function Explanation({shap,score,areas}){
   if(!shap)return <p>SHAP analysis is unavailable for this report.</p>;
   const effects=shap.effects.slice().sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
   const peak=Math.max(...effects.map(e=>Math.abs(e.value)),0.01);
   const focus=effects.find(e=>e.value<0);
   return <section className="panel">
     <h2>What shaped your score?</h2>
-    <p>SHAP compares your {score} points with {shap.baseline} points for a reference profile at half of each target. Bars show points gained or lost against that reference.</p>
+    <p>SHAP compares your {score} points with {shap.baseline} points for a reference profile at half of each target. Percentages show the weight of each area. Bars show points gained or lost against that reference.</p>
     {effects.map(({name,value})=><div className="ready-row" key={name}>
-      <span>{name}</span>
+      <span>{name} <small>({areas.find(a=>a.name===name)?.max}%)</small></span>
       <span aria-hidden="true" className="shap-track"><i style={{width:Math.abs(value)*50/peak+'%',background:value<0?'#b3492b':'#06776c',[value<0?'right':'left']:'50%'}}/></span>
       <b>{value>0?'+':''}{value.toFixed(2)}</b>
     </div>)}
@@ -78,7 +78,7 @@ export function Breakdown({report}){
 
       </section>
     </div>
-    {!company?<Explanation shap={report.shap} score={report.score}/>:<section className="panel"><h2>How Your Score Works</h2>
+    {!company?<Explanation areas={report.areas} shap={report.shap} score={report.score}/>:<section className="panel"><h2>How Your Score Works</h2>
       <p>{report.areas.some(a=>a.name==='Communication')?'The model estimates up to 85 points. Aptitude and communication add up to 7.5 points each.':'Reference points used by the model. The estimate may differ from their sum.'}</p>
       {report.areas.map(a=><div className="ready-row" key={a.name}><span>{a.name}</span><progress value={a.points} max={a.max} aria-label={a.name}/><b>{a.points} / {a.max}</b></div>)}
       <table className="skill-table"><thead><tr><th>Skill</th><th>Rating</th><th>{company?'Priority':skills.some(s=>s.maxPoints!=null)?'Input points':'Roles'}</th></tr></thead>

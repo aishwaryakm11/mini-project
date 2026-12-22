@@ -2,7 +2,7 @@ import {aptitude} from './aptitude.js';
 import {createQuiz,grade} from './questionBank.js';
 import {AppError} from '../utils/errors.js';
 
-const mix={beginner:[6,3,1],intermediate:[3,5,2],advanced:[1,3,6]};
+const mix=[3,4,3];
 const label=['Easy','Medium','Difficult'];
 const normalize=s=>s.trim().toLowerCase().replace(/\s+/g,' ');
 const invalid=message=>new AppError('VALIDATION_ERROR',message);
@@ -28,19 +28,19 @@ export function assessments(generate,uuid=()=>crypto.randomUUID(),clock=Date.now
   const attempts=new Map(),users=new Map();
   let active=0,recent=[];
   const transportGrace=15000;
-  async function start(owner,{skill,level,mandatory=false}){
+  async function start(owner,{skill,mandatory=false}){
     const now=clock();
     for(const [id,a] of attempts)if(a.until+60000<=now)attempts.delete(id);
     for(const [id,u] of users)if(u.until<=now&&!u.busy)users.delete(id);
-    if(!owner||!Object.hasOwn(mix,level)||!clean(skill,80)||!/^[\p{L}\p{N}][\p{L}\p{N} +#./&()_-]*$/u.test(skill))
-      throw invalid('Enter a short skill name and select a level.');
+    if(!owner||!clean(skill,80)||!/^[\p{L}\p{N}][\p{L}\p{N} +#./&()_-]*$/u.test(skill))
+      throw invalid('Enter a short skill name.');
     const user=users.get(owner)??{count:0,until:now+3600000,seen:[]};
     if(user.busy||user.count>=15||active>=8||attempts.size>=500||users.size>=2000)
       throw new AppError('RATE_LIMITED','Assessment limit reached. Try later.');
     users.set(owner,user);
     user.count++;user.busy=true;active++;
     try{
-      const levels=mix[level].flatMap((n,i)=>Array(n).fill(label[i]));
+      const levels=mix.flatMap((n,i)=>Array(n).fill(label[i]));
       let items,source='Gemini';
       if(mandatory){
         if(skill!=='Quantitative Aptitude')throw invalid('Choose the aptitude assessment.');
@@ -51,7 +51,7 @@ export function assessments(generate,uuid=()=>crypto.randomUUID(),clock=Date.now
         source='Generated aptitude';
       }else if(generate){
         try{
-          items=validate(await generate({skill,level,levels}),levels,user.seen);
+          items=validate(await generate({skill,level:"mixed",levels}),levels,user.seen);
           user.seen=user.seen.concat(items.map(q=>q.key)).slice(-40);
         }catch{ /* Never return provider errors, keys or malformed content. */ }
       }
@@ -61,7 +61,7 @@ export function assessments(generate,uuid=()=>crypto.randomUUID(),clock=Date.now
         if(!items)throw invalid('No quiz available for this skill right now. Try later or use a manual score.');
       }
       const id=uuid(),deadline=clock()+(mandatory?items.length:30)*60000;
-      attempts.set(id,{owner,items,skill,level:mandatory?'aptitude':source==='Gemini'?level:'mixed',source,until:deadline+(mandatory?transportGrace:0)});
+      attempts.set(id,{owner,items,skill,level:mandatory?'aptitude':'mixed',source,until:deadline+(mandatory?transportGrace:0)});
       return {id,source,...(mandatory?{deadline}:{}),questions:items.map(({prompt,level,options})=>({prompt,level,options}))};
     }finally{active--;user.busy=false;}
   }

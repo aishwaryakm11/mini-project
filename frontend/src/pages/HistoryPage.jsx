@@ -1,3 +1,4 @@
+import {proficiency,levelLabel} from '../services/practice.js';
 import {connected} from '../services/workspace.js';
 import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
@@ -132,7 +133,7 @@ function Reports({owner}){
   const [limit,more]=useState(15);
   return <section className="journey"><h1>Saved Reports</h1>
     {!!state.attempts?.length&&<details className="panel"><summary>Quiz attempts ({state.attempts.length})</summary>
-      {state.attempts.map(({id,payload:q,created_at})=><div key={id}><p>{q.skill} ({q.level}) &middot; {q.score}/{q.total||10} &middot; {q.source} &middot; {dateText(created_at)}</p>
+      {state.attempts.map(({id,payload:q,created_at})=><div key={id}><p>{q.skill} ({q.level==='mixed'?levelLabel(proficiency(q.score*100/(q.total||10))):q.level}) &middot; {q.score}/{q.total||10} &middot; {q.source} &middot; {dateText(created_at)}</p>
         {q.level==='interview'&&q.answers?.map(a=><details key={a.question}>
           <summary>Question {a.question} · {a.score}/100</summary>
           <p>Strength · {a.strength}</p><p>Next step · {a.improve}</p>
@@ -160,6 +161,8 @@ function Chart({rows}){
     <div className="journey-line"><div>Latest <strong>{latest.score}%</strong></div>
       {previous&&<div>Previous <b>{previous.score}%</b></div>}</div>
     <p>{delta==null?'First evaluation. Save another to compare.':(delta>0?'+':'')+delta+' percentage points since the previous evaluation'}</p>
+    {previous&&latest.details?.model_version?.endsWith('-overall-p3')&&!previous.details?.model_version?.endsWith('-overall-p3')&&
+      <p>The scoring weights changed between these reports. Part of the difference may come from the new weights.</p>}
     {previous&&Boolean(latest.details?.practice??latest.practice)!==Boolean(previous.details?.practice??previous.practice)&&
       <p>One score includes browser practice and the other uses your saved profile. This difference can affect the comparison.</p>}
     <svg viewBox="0 0 620 226" role="img" aria-label="Readiness by evaluation, oldest to newest">
