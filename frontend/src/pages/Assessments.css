@@ -27,3 +27,13 @@
   max-width:100%;
 }
 .practice .portfolio input[type=file]{width:100%}
+
+.practice #portfolio-form .skill-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem;padding:.65rem;align-items:start}
+.practice #portfolio-form .skill-cards .entry{display:flex;flex-direction:column;align-items:stretch;gap:.35rem;min-width:0;padding:.65rem;border:1px solid #ccdce4;border-radius:.75rem;margin:0}
+.practice .skill-cards :is(label,.skill-actions){display:flex;flex-direction:column;align-items:stretch;gap:.25rem;padding:0;font-size:.84rem;min-width:0}
+.practice .skill-cards :is(select,input,button){font-size:.85rem;min-width:0;width:100%;margin:0;padding:.45rem}
+.practice .skill-cards>button{grid-column:1/-1;width:fit-content}
+.practice .quiz-progress{position:sticky;top:4.25rem;z-index:2;box-shadow:0 2px 6px #15325716}
+.practice [role=timer]{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
+@media(max-width:1050px){.practice #portfolio-form .skill-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.practice #portfolio-form .skill-cards{grid-template-columns:minmax(0,1fr)}}

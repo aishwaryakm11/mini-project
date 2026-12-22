@@ -140,12 +140,12 @@ function Reports({owner}){
     </details>}
     <Notes {...state}/>
     {!state.loading&&!state.rows.length&&<p>No evaluations yet. <Link to="/overall-readiness">Check overall readiness</Link></p>}
-    {state.rows.slice(0,limit).map(r=><article key={r.id} className="panel">
+    <div className="report-cards">{state.rows.slice(0,limit).map(r=><article key={r.id} className="panel">
       <div className="journey-line"><div><b>{r.company?'Company-specific / '+r.company.name:'Overall'}</b>
         <small>{dateText(r.date)} &middot; {r.server?'Server profile':(r.synced?'Account copy':'Browser')+(r.details.practice?' / practice':' / profile')}</small></div>
         <strong>{r.score}/100</strong></div>
       {r.server?<Link to={'/predictions/'+r.id}>View Report</Link>:<details><summary>View Report</summary><Detail row={r}/></details>}
-    </article>)}
+    </article>)}</div>
     {limit<state.rows.length&&<button onClick={()=>more(limit+15)}>Show older reports</button>}
   </section>;
 }

@@ -129,7 +129,6 @@ export default function LoginPage() {
           </div>
         )}
 
-        {import.meta.env.DEV && import.meta.env.VITE_LOCAL_STUDENT_DEMO && <p className={styles.sub}>Local student demo enabled. Use sample data only.</p>}
         <form onSubmit={handleSubmit} noValidate className={styles.form}>
           <FormField
             id="login-email"

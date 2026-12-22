@@ -1,3 +1,4 @@
+import MyTargets from './MyTargets.jsx';
 import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
 import api from '../services/apiClient.js';
@@ -32,7 +33,7 @@ export function StudentDashboard(){
   },[owner]);
   return <section>{error&&<p role="alert">{error}</p>}{data?<>
     <div className="overview-heading"><div><h1>Hi, {data.profile.full_name}</h1>
-      <p>Pick one skill to practise today and track your progress.</p></div>
+      <p>Pick one skill to practice today and track your progress.</p></div>
       </div>
     <Drives/>
     <ReadinessCard report={data.overall_readiness} practice={data.practice}/>
@@ -47,10 +48,7 @@ export function StudentDashboard(){
           <strong>{p.score}/100</strong></Link>
       </li>)}</ul>
     </section>}
-    <div className="overview-panels"><section className="panel"><h2>Saved reports by company</h2>
-      {data.latest_predictions.length ? <ul className="ledger">{data.latest_predictions.map(p=><li key={p.id}><Link to={'/predictions/'+p.id}>{p.company.name}<strong>{p.score}/100</strong></Link></li>)}</ul>
-      : <p>Select a company to run your first assessment.</p>}
-      <Link to="/history">Saved Reports</Link></section>
+    <div className="overview-panels"><MyTargets key={owner} owner={owner}/>
       <section className="panel"><h2>Preparation profile</h2><dl className="record-fields">
       <div><dt>Academics</dt><dd>CGPA {data.academics?.cgpa ?? 'unavailable'}</dd></div>
       <div><dt>Supporting documents</dt><dd>{data.certificate_count} certificates</dd></div></dl>

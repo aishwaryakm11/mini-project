@@ -21,18 +21,45 @@ export function createScorer(models,version){
       profile.communication_level==null?null:round(profile.communication_level*20)];
   }
   const separate=['Quantitative Aptitude','Communication'];
+  // Exact single-reference SHAP. Enumerate the 256 coalitions of the eight
+  // areas, reusing network outputs for the four combinations of add-ons.
+  function explain(points,maxima,extra,network){
+    const inputs=[...points,...extra],names=[...titles,...separate];
+    const half=[...maxima,7.5,7.5].map(v=>v/2);
+    const n=inputs.length,size=1<<n;
+    const weights=[1/n];
+    for(let k=1;k<n;k++)weights.push(weights[k-1]*k/(n-k));
+    const base=[],count=new Uint8Array(size),scores=[];
+    for(let mask=0;mask<size;mask++){
+      const values=inputs.map((v,i)=>mask&(1<<i)?v:half[i]);
+      const subset=mask&63;
+      if(mask<64)base.push(network(values.slice(0,6)));
+      if(mask)count[mask]=count[mask&(mask-1)]+1;
+      scores.push(round(base[subset]+values[6]+values[7]));
+    }
+    const effects=names.map((name,i)=>{
+      let value=0;
+      for(let mask=0;mask<size;mask++){
+        if(!(mask&(1<<i)))value+=weights[count[mask]]*(scores[mask|(1<<i)]-scores[mask]);
+      }
+      return {name,value};
+    }).filter((_,i)=>half[i]>0);
+    return {baseline:scores[0],effects};
+  }
   function report(scope,ratios,maxima,profile) {
     const points = ratios.map((v,i)=>v*maxima[i]);
     const zero = infer(scope,points.map(()=>0));
     const full = infer(scope,maxima);
     // Retain the six trained inputs. Reserve 15 points outside the network.
     const available=maxima.reduce((sum,n)=>sum+n,0);
-    const base=full>zero?available*Math.max(0,Math.min(1,(infer(scope,points)-zero)/(full-zero))):0;
+    const network=values=>full>zero?available*Math.max(0,Math.min(1,(infer(scope,values)-zero)/(full-zero))):0;
     const extra=foundation(profile).map(v=>(v??0)*7.5/100);
-    const score=round(base+extra[0]+extra[1]);
+    const score=round(network(points)+extra[0]+extra[1]);
     const areas = titles.map((name,i)=>({name,points:round(points[i]),max:round(maxima[i])})).filter(a=>a.max>0);
     separate.forEach((name,i)=>areas.push({name,max:7.5,points:round(extra[i])}));
-    return {score,areas,model_version:version};
+    const result={score,areas,model_version:version};
+    if(scope==='overall')result.shap=explain(points,maxima,extra,network);
+    return result;
   }
 
   function groups(profile,company,collect){

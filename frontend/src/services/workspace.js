@@ -14,13 +14,13 @@ export async function persist(owner,kind,scope,payload){
   const {data}=await api.put('/dashboard/workspace',{kind,scope,revision,payload});
   current.docs.set(id,{revision:data.revision,payload});
 }
-export async function hydrate(owner){
+export async function hydrate(owner,initial){
   const request=++generation;
   account=null;
   if(!owner)return;
   try{
     // Retry only reads. A failed first load otherwise leaves this session browser-only.
-    const {data}=await api.get('/dashboard/workspace').catch(async error=>{
+    const {data}=initial!==undefined?{data:initial}:await api.get('/dashboard/workspace').catch(async error=>{
       if(![0,408,500,502,503,504].includes(error.status))throw error;
       await new Promise(resolve=>setTimeout(resolve,350));
       if(request!==generation)return {};

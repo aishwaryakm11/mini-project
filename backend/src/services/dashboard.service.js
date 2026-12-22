@@ -19,17 +19,12 @@ export async function readiness(owner,scores=[]){
 }
 
 export async function dashboard(owner,scores=[]){
-  async function summaries(){
-  const latest=[];
-  for(let start=0;;start+=500){const batch=rows(await model.latestByCompany(owner,start));latest.push(...batch);if(batch.length<500) break;}
-  return latest;
-  }
-  const [profile,targets,recent,latest]=await Promise.all([
-    scoringProfile(owner,getProfile(owner)),catalog(),history(owner,{page:1,page_size:1}),summaries()
+  const [profile,targets,recent]=await Promise.all([
+    scoringProfile(owner,getProfile(owner)),catalog(),history(owner,{page:1,page_size:1})
   ]);
   scores=practiceInputs(scores);
   const effective=scores.length?practiceProfile(profile,targets,scores):profile;
   return {...studentScores(effective,targets),profile:{full_name:profile.full_name,usn:profile.usn,department:profile.department,batch_year:profile.batch_year},
     academics:profile.academics,profile_completion:profile.profile_completion,certificate_count:profile.certificate_count,
-    latest_predictions:latest,most_recent_prediction:recent.data[0]??null,history_count:recent.meta.total};
+    most_recent_prediction:recent.data[0]??null,history_count:recent.meta.total};
 }

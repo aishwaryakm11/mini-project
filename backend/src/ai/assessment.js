@@ -26,10 +26,11 @@ function validate(items,levels,seen){
 // State is intentionally process-local. Never persist answer keys or send them before grading.
 export function assessments(generate,uuid=()=>crypto.randomUUID(),clock=Date.now){
   const attempts=new Map(),users=new Map();
-  let active=0;
+  let active=0,recent=[];
+  const transportGrace=15000;
   async function start(owner,{skill,level,mandatory=false}){
     const now=clock();
-    for(const [id,a] of attempts)if(a.until<=now)attempts.delete(id);
+    for(const [id,a] of attempts)if(a.until+60000<=now)attempts.delete(id);
     for(const [id,u] of users)if(u.until<=now&&!u.busy)users.delete(id);
     if(!owner||!Object.hasOwn(mix,level)||!clean(skill,80)||!/^[\p{L}\p{N}][\p{L}\p{N} +#./&()_-]*$/u.test(skill))
       throw invalid('Enter a short skill name and select a level.');
@@ -43,13 +44,11 @@ export function assessments(generate,uuid=()=>crypto.randomUUID(),clock=Date.now
       let items,source='Gemini';
       if(mandatory){
         if(skill!=='Quantitative Aptitude')throw invalid('Choose the aptitude assessment.');
-        let params;
-        if(generate)try{
-          const candidate=await generate({aptitude:true});
-          if(Array.isArray(candidate)&&candidate.length===30&&candidate.every(n=>Number.isInteger(n)&&n>=3&&n<=24))params=candidate;
-        }catch{}
-        items=aptitude(params);
-        source=params?'Gemini parameters':'Question bank';
+        items=aptitude([...recent,...(user.previous??[])]);
+        const prompts=items.map(q=>q.prompt);
+        recent=recent.concat(prompts).slice(-30*30);
+        user.previous=(user.previous??[]).concat(prompts).slice(-15*30);
+        source='Generated aptitude';
       }else if(generate){
         try{
           items=validate(await generate({skill,level,levels}),levels,user.seen);
@@ -61,18 +60,22 @@ export function assessments(generate,uuid=()=>crypto.randomUUID(),clock=Date.now
         items=createQuiz(skill);
         if(!items)throw invalid('No quiz available for this skill right now. Try later or use a manual score.');
       }
-      const id=uuid();
-      attempts.set(id,{owner,items,skill,level:mandatory?'aptitude':source==='Gemini'?level:'mixed',source,until:clock()+30*60000});
-      return {id,source,questions:items.map(({prompt,level,options})=>({prompt,level,options}))};
+      const id=uuid(),deadline=clock()+(mandatory?items.length:30)*60000;
+      attempts.set(id,{owner,items,skill,level:mandatory?'aptitude':source==='Gemini'?level:'mixed',source,until:deadline+(mandatory?transportGrace:0)});
+      return {id,source,...(mandatory?{deadline}:{}),questions:items.map(({prompt,level,options})=>({prompt,level,options}))};
     }finally{active--;user.busy=false;}
   }
-  function submit(owner,{id,answers}){
+  function submit(owner,{id,answers},receivedAt=clock()){
     const a=attempts.get(id);
-    if(!a||owner!==a.owner||a.until<=clock())throw invalid('Quiz expired or already submitted. Start a new attempt.');
-    if(!Array.isArray(answers)||answers.length!==a.items.length||!answers.every(n=>Number.isInteger(n)&&n>=0&&n<4))
+    if(!a||owner!==a.owner||a.until<=receivedAt)throw invalid('Quiz expired or already submitted. Start a new attempt.');
+    if(!Array.isArray(answers)||answers.length!==a.items.length||!answers.every(n=>Number.isInteger(n)&&n>=(a.level==='aptitude'?-1:0)&&n<4))
       throw invalid('Answer every question.');
     attempts.delete(id);
-    return {...grade(a.items,answers.map((n,i)=>a.items[i].options[n])),total:a.items.length,skill:a.skill,level:a.level,source:a.source};
+    const review=a.level==='aptitude'?a.items.map(({prompt,answer,options,why},i)=>{
+      const selected=options[answers[i]]??null;
+      return {prompt,selected,answer,why,correct:selected===answer};
+    }):undefined;
+    return {review,...grade(a.items,answers.map((n,i)=>a.items[i].options[n])),total:a.items.length,skill:a.skill,level:a.level,source:a.source};
   }
   return {start,submit};
 }

@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import api from '../services/apiClient.js';
 
-const prompts=['Introduce yourself and describe your target role.','Explain a challenge in a project and your own contribution.','Describe a disagreement in a team, what you did and the outcome.'];
+const prompts=['Introduce yourself and describe your target role.','Explain your daily activities.','Describe your hobbies and interests and explain why you enjoy them.'];
 function release(stream){stream?.getTracks().forEach(track=>track.stop());}
 
 async function encode(blob){
@@ -73,7 +73,7 @@ export default function VoiceInterview({finish,setBusy}){
       const {data}=await api.get('/health');
       if(!mounted.current)return;
       if(!data?.assessments?.interview_audio){
-        setError('Interview evaluation is unavailable. Ask the project administrator to check the updated server and Gemini configuration.');
+        setError('Interview evaluation is unavailable. Ask the project administrator to check the updated server and audio configuration.');
         setPhase('idle');return;
       }
     }catch{
@@ -121,16 +121,16 @@ export default function VoiceInterview({finish,setBusy}){
   }
   return <>
     <h3>Mock interview</h3><h4>Question {round+1} of 3</h4>
-    <p>{prompts[round]}</p>
-    <p>Speak clearly for 5 to 90 seconds per answer. Record all three, then submit for a Gemini score.</p>
+    <p style={{fontSize:"calc(1em + 2px)"}}><strong>{prompts[round]}</strong></p>
+    <p>5 to 90 seconds per answer</p>
     {phase==='submitting'&&<p role="status">Evaluating all three answers. This can take up to two minutes. Keep this page open.</p>}
-    <p>Submitting sends all three recordings to Google Gemini. Google may review free-tier inputs. Avoid personal details. We save scores and feedback only. Leaving this interview discards recordings.</p>
+    {round===2&&<p>By submitting, you consent to Google processing your recordings for AI scoring. Human review is possible. Avoid personal details.</p>}
     {phase==='recording'?<><b>{Math.max(0,90-seconds)} seconds left </b><button onClick={stop}>Stop recording</button></>:
       <button disabled={busy} onClick={start}>{clips[round]?'Record again':phase==='waiting'?'Waiting for permission':'Start recording'}</button>}
     {error&&<p role="alert">{error}</p>}
     {clips[round]&&<audio controls src={urls.current[round]} aria-label="Your answer"/>}
     {round>0&&<button disabled={busy} onClick={()=>advance(round-1)}>Previous question</button>}
     {clips[round]&&(round<2?<button disabled={busy} onClick={()=>advance(round+1)}>Next question</button>:
-      <button disabled={busy} onClick={submit}>{phase==='submitting'?'Evaluating…':'Submit to Gemini'}</button>)}
+      <button disabled={busy} onClick={submit}>{phase==='submitting'?'Evaluating…':'Submit interview'}</button>)}
   </>;
 }

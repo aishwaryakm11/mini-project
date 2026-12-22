@@ -128,12 +128,14 @@ it('submits three audio clips, preserves them on failure and uses only the serve
   mount();await screen.findByText('Add skill');click('Start interview');
   for(let q=1;q<=3;q++){
     expect(screen.getByText('Question '+q+' of 3')).toBeInTheDocument();
+    const prompt=['Introduce yourself and describe your target role.','Explain your daily activities.','Describe your hobbies and interests and explain why you enjoy them.'][q-1];
+    expect(screen.getByText(prompt).tagName).toBe('STRONG');
     click('Start recording');fireEvent.click(await screen.findByText('Stop recording'));
     await screen.findByLabelText('Your answer');
     if(q<3)click('Next question');
   }
   api.post.mockRejectedValueOnce(Error('Quota reached'));
-  click('Submit to Gemini');
+  click('Submit interview');
   expect(await screen.findByRole('alert')).toHaveTextContent('Quota reached');
   expect(results('student-one')).toEqual([]);
   const [path,body,options]=api.post.mock.calls[0];
@@ -143,7 +145,7 @@ it('submits three audio clips, preserves them on failure and uses only the serve
   expect(options.headers['Content-Type']).toBe('application/vnd.placement.interview+json');
   api.post.mockResolvedValueOnce({data:{score:80,source:'Gemini',level:'interview',skill:'Communication',
     answers:[1,2,3].map(question=>({question,score:80,strength:'Clear evidence',improve:'Shorten introduction'}))}});
-  click('Submit to Gemini');
+  click('Submit interview');
   expect(await screen.findByText('Communication 80/100')).toBeInTheDocument();
   expect(results('student-one')).toMatchObject([{skill:'Communication',source:'Gemini',score:80,level:'interview'}]);
   expect(revoke).toHaveBeenCalledTimes(3);
@@ -176,7 +178,8 @@ it('opens the report before any attempts and adapts the weekly priorities',async
     await screen.findByText('View Your 4-Week Personalized Roadmap');
     expect(screen.queryByText(/unrated/i)).toBeNull();
     expect(screen.queryByText(/Model and limitations/i)).toBeNull();
-    expect(screen.getByText('How Your Score Works')).toBeInTheDocument();
+    expect(screen.queryByText('How Your Score Works')).toBeNull();
+    expect(screen.getByText('SHAP analysis is unavailable for this report.')).toBeInTheDocument();
     expect(screen.getByText('Strengths')).toBeInTheDocument();
     expect(screen.getByText('Weaknesses to work on')).toBeInTheDocument();
     page.unmount();
@@ -191,4 +194,18 @@ it('explains missing details without inventing a score',async()=>{
   await screen.findByText(/Internships are optional/);
   expect(screen.queryByText(/Complete your internship/)).toBeNull();
   expect(screen.queryByText('Week 1')).toBeNull();
+});
+
+it('submits a partial aptitude attempt automatically and shows the complete review',async()=>{
+  mount();await screen.findByText('Add skill');click('Start aptitude');
+  await screen.findByRole('timer');
+  const choices=screen.getAllByRole('radio');
+  expect(choices).toHaveLength(120);
+  fireEvent.click(choices[0]);
+  vi.spyOn(Date,'now').mockReturnValue(Date.now()+1800001);
+  const review=await screen.findByText('Review all answers',{}, {timeout:4000});
+  fireEvent.click(review);
+  expect(screen.getAllByText('Unanswered')).toHaveLength(29);
+  expect(api.post.mock.calls.filter(([path])=>path==='/assessments/submit')).toHaveLength(1);
+  expect(results('student-one')[0].level).toBe('aptitude');
 });

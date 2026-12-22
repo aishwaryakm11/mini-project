@@ -67,13 +67,14 @@ router.post('/assessments/remove',...student,validate({body:removal}),async(req,
 });
 const quiz=assessments(generator(env));
 const start=z.object({mandatory:z.boolean().optional(),skill:z.string().trim().min(1).max(80),level:z.enum(['beginner','intermediate','advanced'])}).strict();
-const submit=z.object({id:z.string().uuid(),answers:z.array(z.number().int().min(0).max(3)).refine(a=>[10,30].includes(a.length))}).strict();
+const submit=z.object({id:z.string().uuid(),answers:z.array(z.number().int().min(-1).max(3)).refine(a=>[10,30].includes(a.length))}).strict();
 router.post('/assessments/start',authenticate,authorize('student'),validate({body:start}),
   async(req,res)=>sendSuccess(res,await quiz.start(req.user.student_id,req.validated.body)));
-router.post('/assessments/submit',authenticate,authorize('student'),validate({body:submit}),
+// Time the fully received JSON before remote identity verification.
+router.post('/assessments/submit',(req,res,next)=>{res.locals.receivedAt=Date.now();next();},authenticate,authorize('student'),validate({body:submit}),
   async(req,res)=>{
     const owner=req.user.student_id,body=req.validated.body;
-    return sendSuccess(res,await history.grade(owner,body.id,quiz.submit(owner,body)));
+    return sendSuccess(res,await history.grade(owner,body.id,quiz.submit(owner,body,res.locals.receivedAt)));
   });
 router.post('/dashboard/snapshots',authenticate,authorize('student'),validate({body:snapshot}),async(req,res)=>{
   await history.save(req.user.student_id,req.validated.body);

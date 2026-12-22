@@ -6,7 +6,7 @@ const event=z.object({id:z.string().uuid(),revision:z.number().int(),date:z.stri
 const base={scope,revision:z.string().uuid().nullable()};
 export const change=z.discriminatedUnion('kind',[
  z.object({...base,kind:z.literal('events'),scope:z.literal('overall'),payload:z.array(event).max(500)}).strict(),
- z.object({...base,kind:z.literal('tasks'),payload:z.array(z.string().max(500)).max(80)}).strict(),
+ z.object({...base,kind:z.literal('tasks'),scope:z.union([scope,z.literal('personal')]),payload:z.array(z.string().max(500)).max(80)}).strict(),
  z.object({...base,kind:z.literal('plans'),payload:z.array(z.object({score:z.number().min(0).max(100),date:z.number().int(),weeks:z.array(z.array(z.string().max(800)).length(4)).length(4)})).max(8)}).strict()
 ]);
 export const removal=z.object({skill:z.string().trim().min(1).max(100),id:z.string().uuid()}).strict();

@@ -28,3 +28,9 @@
 .journey .month-grid .drive-date:after{position:absolute;bottom:5px;left:calc(50% - 6.5px)}
 .drive-key{display:inline-flex;align-items:center;gap:.45rem;margin-left:1rem}
 .journey .agenda-item{overflow-wrap:anywhere}
+
+.report-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.65rem;align-items:start}
+.journey .report-cards .panel{padding:.85rem;margin:0}
+.report-cards .journey-line{padding:0;gap:.3rem}
+.report-cards .journey-line strong{font-size:1.08rem}
+.report-cards article:has(details[open]){grid-column:1/-1}

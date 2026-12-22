@@ -46,3 +46,12 @@
 .ready-report .skill-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .ready-report .skill-table :is(td,th){padding:9px 5px;text-align:right;border-bottom:1px solid #dce4ea;white-space:normal}
 .ready-report .skill-table :is(td,th):first-child{text-align:left;overflow-wrap:anywhere}
+
+.personal-targets :is(form,div){display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}
+.personal-targets :is(form input,label){flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
+.personal-targets input[type=checkbox]{width:auto;margin-right:.45rem}
+.personal-targets button{font-size:.85rem;padding:.45rem .65rem}
+
+.shap-track{position:relative;height:.9rem;background:linear-gradient(to right,#eef3f7 49.7%,#718493 49.7% 50.3%,#eef3f7 50.3%);border-radius:.3rem}
+.shap-track i{position:absolute;height:100%;border-radius:.2rem}
+@media(max-width:580px){.shap-track{grid-row:2;grid-column:1/-1}}

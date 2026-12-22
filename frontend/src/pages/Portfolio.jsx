@@ -116,7 +116,7 @@ export default function Portfolio({practice,onSaved,onListed,startQuiz,overrides
     {profile && draft && <>
       <form id="portfolio-form" onSubmit={submit}>
         <button type="submit" hidden disabled={busy}>Save changes</button>
-        {Object.entries(sections).map(([group,template])=><fieldset key={group} disabled={busy}><legend>{group[0].toUpperCase()+group.slice(1)}</legend>
+        {Object.entries(sections).map(([group,template])=><fieldset className={group==='skills'?'skill-cards':undefined} key={group} disabled={busy}><legend>{group[0].toUpperCase()+group.slice(1)}</legend>
           {draft[group].map((row,index)=><div className="entry" key={index}>{Object.keys(template).filter(key=>key!=='manual_score'||(numeric&&!/^communication( skills)?$/i.test(nameOf(row))&&row.skill_id&&row.skill_id!=='custom'&&!overrides.includes(nameOf(row)))).map(key=><label key={key}>{label(key)} {
             key==='manual_score' ? <input type="number" min="0" max="100" step="1" placeholder="Optional, 0-100" value={row[key]??''}
               onChange={e=>changeRow(group,index,key,e.target.value===''?null:Number(e.target.value))}/> :

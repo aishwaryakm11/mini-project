@@ -60,7 +60,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password) => {
     const data = await authService.login({ email, password });
     tokenStore.setTokens(data.access_token, data.refresh_token);
-    await hydrate(data.user.student_id);
+    await hydrate(data.user.student_id,data.workspace);
     setUser(data.user);
     return data.user;
   }, []);
