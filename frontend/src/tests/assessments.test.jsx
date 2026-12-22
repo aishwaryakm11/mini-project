@@ -7,7 +7,7 @@ import {createQuiz,quizzes,grade} from '../../../backend/src/ai/questionBank.js'
 import Assessments from '../pages/Assessments.jsx';
 import PredictionPage from '../pages/PredictionPage.jsx';
 import {StudentDashboard} from '../pages/Dashboards.jsx';
-import {results,update} from '../services/practice.js';
+import {results,update,proficiency} from '../services/practice.js';
 import api from '../services/apiClient.js';
 
 vi.mock('../hooks/useAuth.jsx',()=>({useStudentId:()=>'student-one'}));
@@ -42,26 +42,70 @@ it('offers both actions on a new skill and can start a quiz without a manual sco
   mount();await screen.findByText('Add skill');click('Add skill');
   fireEvent.change(screen.getByLabelText('Skill'),{target:{value:'java'}});
   expect(screen.getByText('Manual entry')).toBeEnabled();
+  expect(screen.queryByLabelText('Proficiency level')).toBeNull();
   fireEvent.click(screen.getByText('Take Assessment'));
   await screen.findByText('Submit quiz');
-  expect(api.put.mock.calls[0][1].skills[0]).toMatchObject({skill_id:'java',manual_score:null});
+  expect(api.put).not.toHaveBeenCalled();
+  expect(api.post).toHaveBeenCalledWith('/assessments/start',{skill:'Java'});
   expect(screen.getAllByRole('radio')).toHaveLength(40);
   vi.spyOn(window,'confirm').mockReturnValue(true);
   click('Cancel');
   expect(results('student-one')).toEqual([]);
+  click('Remove entry');
+});
+
+it('derives quiz proficiency at both boundaries',()=>{
+  expect([0,49,50,79,80,100].map(proficiency)).toEqual(['beginner','beginner','intermediate','intermediate','advanced','advanced']);
+});
+
+it('saves the derived level after a mixed quiz while retaining the exact score',async()=>{
+  api.get.mockImplementation(async path=>({data:path==='/profile/me'
+    ?{skills:[],projects:[],internships:[],achievements:[]}
+    :path==='/skills'?[{id:'java',name:'Java'}]:[],meta:{total:1}}));
+  api.put=vi.fn(async (_,data)=>({data}));
+  mount();await screen.findByText('Add skill');click('Add skill');
+  fireEvent.change(screen.getByLabelText('Skill'),{target:{value:'java'}});
+  click('Start Java');await screen.findByText('Submit quiz');
+  const questions=createQuiz('Java');
+  for(const [label,n] of [['Easy',3],['Medium',4],['Difficult',3]])
+    expect(screen.getAllByText(label)).toHaveLength(n);
+  const blocks=screen.getAllByRole('group').filter(group=>group.querySelector('input[type="radio"]'));
+  blocks.forEach((block,i)=>{
+    const q=questions[i];
+    fireEvent.click(within(block).getByLabelText(i<8?q.answer:q.options.find(v=>v!==q.answer)));
+  });
+  click('Submit quiz');
+  await screen.findByText('Profile saved.');
+  expect(api.put.mock.calls[0][1].skills).toEqual([{skill_id:'java',level:'advanced',manual_score:null}]);
+  expect(results('student-one')[0].score).toBe(80);
+  expect(screen.getByText(/8\/10 .* Advanced .* Assessed/)).toBeInTheDocument();
+});
+
+it('saves a manually selected custom skill level without numeric entry',async()=>{
+  mount();await screen.findByText('Add skill');click('Add skill');
+  fireEvent.change(screen.getAllByLabelText('Skill').at(-1),{target:{value:'custom'}});
+  fireEvent.change(screen.getByLabelText('Skill name'),{target:{value:'Cloud Testing'}});
+  click('Manual Cloud Testing');
+  fireEvent.change(screen.getByLabelText('Proficiency level'),{target:{value:'intermediate'}});
+  click('Save proficiency');
+  await screen.findByText('Profile saved.');
+  expect(results('student-one')).toContainEqual({skill:'Cloud Testing',score:60,source:'Self-declared'});
 });
 
 it('uses one latest completed attempt per account, including zero',async()=>{
   mount();
   await screen.findByText('Add skill');click('Manual Java');
-  fireEvent.change(screen.getByLabelText('Manual score out of 100'),{target:{value:'87'}});
-  click('Save manual score');
-  expect(await screen.findByText('Java 87/100')).toHaveAttribute('role','status');
-  expect(results('student-one')[0].score).toBe(87);
+  api.put=vi.fn(async (_,data)=>({data}));
+  fireEvent.change(screen.getByLabelText('Proficiency level'),{target:{value:'intermediate'}});
+  expect(screen.queryByLabelText('Manual score out of 100')).toBeNull();
+  click('Save proficiency');
+  await screen.findByText('Profile saved.');
+  expect(api.put.mock.calls[0][1].skills[0]).toMatchObject({level:'intermediate',manual_score:null});
   click('Start Java');await screen.findByText('Submit quiz');
   expect(screen.getByText('Submit quiz')).toBeDisabled();
+  vi.spyOn(window,'confirm').mockReturnValue(true);
   click('Cancel');
-  expect(results('student-one')[0].score).toBe(87);
+  expect(results('student-one')).toEqual([]);
   for(const score of [100,0]){
     click('Start Java');await screen.findByText('Submit quiz');
     const questions=createQuiz('Java');

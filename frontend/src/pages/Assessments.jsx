@@ -105,20 +105,17 @@ function Practice({owner}){
       select(next);
     }catch(e){select(null);fail(e.status===404?'The running server needs an update before quizzes are available. Your previous score is unchanged.':e.message);}finally{setBusy(false);}
   }
-  function startManual(skill,score){
-    select({skill,manual:true,score});
-  }
-  function controls(skill,level,hasSavedInput){
-    if(!skill)return null;
+  function controls(skill,entry,index){
     const canonical=/^communication( skills)?$/i.test(skill)?'Communication':/^aptitude$/i.test(skill)?'Quantitative Aptitude':skill;
-    const row=rows.find(r=>r.skill===canonical&&r.source!=='Self-declared');
+    const rating=rows.find(r=>r.skill===canonical&&r.source!=='Self-declared');
+    const row=entry.manualEdit&&rating?.source==='Manual'?null:rating;
     return <div className="skill-actions">
       {row?<span>{display(row)} &middot; {levelLabel(proficiency(row.score))} &middot; {row.source==='Quiz'?'Assessed':row.source==='Gemini'?'Interview':row.source}</span>:
-        level&&<span>Self-declared &middot; {levelLabel(level)}</span>}
-      <button type="button" aria-label={'Start '+skill} onClick={()=>start(skill)}>{row?.source==='Quiz'?'Retake Assessment':'Take Assessment'}</button>
+        entry.manual_score!=null?<span>Manual &middot; {entry.manual_score}/100</span>:
+        entry.level&&<span>Self-declared &middot; {levelLabel(entry.level)}</span>}
+      <button type="submit" data-quiz={index} aria-label={'Start '+skill}>{row?.source==='Quiz'?'Retake Assessment':'Take Assessment'}</button>
       {/^(problem solving|coding|javascript)$/i.test(skill)&&<button type="button" onClick={()=>select({skill,coding:true})}>Coding practice</button>}
 
-      {!/^communication( skills)?$/i.test(skill)&&((!hasSavedInput&&!row)||row?.source==='Manual')&&<button type="button" className="secondary" aria-label={'Manual '+skill} onClick={()=>startManual(skill,row?.score)}>Manual entry</button>}
       {row&&<button type="button" className="secondary" aria-label={'Remove '+skill} onClick={()=>save(canonical,null)}>Remove score</button>}
     </div>;
   }
@@ -200,10 +197,7 @@ function Practice({owner}){
     </div>}
     {error&&<p role="alert">{error}</p>}
     {task?<article className="panel"><h2>{task.skill}</h2>
-      {task.pending?<p role="status">Preparing questions...</p>:task.manual?<form onSubmit={e=>{e.preventDefault();finish(Number(e.currentTarget.elements.points.value),'Manual');}}>
-        <label>Manual score out of 100<input name="points" type="number" min="0" max="100" required defaultValue={task.score}/></label>
-        <button>Save manual score</button>
-      </form>:task.voice?<VoiceInterview setBusy={setBusy} finish={result=>save("Communication",{...result,archived:true})}/>:task.coding?
+      {task.pending?<p role="status">Preparing questions...</p>:task.voice?<VoiceInterview setBusy={setBusy} finish={result=>save("Communication",{...result,archived:true})}/>:task.coding?
         <Coding finish={finish}/>:<Quiz deadline={task.until} draftKey={draftKey} quiz={task.quiz} finish={finish} fail={fail} busy={busy} setBusy={setBusy}/>}
       <button className="secondary" disabled={busy} onClick={leave}>Cancel</button>
     </article>:<>
@@ -227,7 +221,7 @@ function Practice({owner}){
       {unlisted.length>0&&<details><summary>Other saved browser scores ({unlisted.length})</summary>
         {unlisted.map(row=><p key={row.skill}>{row.skill} {display(row)} <button className="secondary" onClick={()=>save(row.skill,null)}>Remove score</button></p>)}
       </details>}
-      <Portfolio feedback={feedback} overrides={rows.filter(r=>r.source!=='Self-declared').map(r=>r.skill)} startManual={startManual} startQuiz={start} onListed={setListed} practice={controls} onSaved={()=>{setRows(results(owner));show(null);refresh(n=>n+1);}}/>
+      <Portfolio feedback={feedback} ratings={rows} startQuiz={start} onListed={setListed} practice={controls} onSaved={graded=>{setRows(results(owner));if(!graded)show(null);refresh(n=>n+1);}}/>
     </div>
 
   </section>;
